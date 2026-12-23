@@ -2,7 +2,7 @@
 // colour cells), outlined with a 1px dark border and cached on an offscreen canvas.
 // Nothing here uses smoothing/AA: all drawing is integer-aligned.
 import type { HeroLook, StageDef } from "./types";
-if (key.startsWith("j_")) return jutsuIconURL(key, 8);
+import { jutsuIconURL } from "./jutsuSprites";
 type Col = string | null;
 
 /* ------------------------------------------------------------------ */
