@@ -3,6 +3,7 @@ import type { ControlCfg, ControlId, HeroDef, HudState, TouchLayout } from "../g
 import type { Engine } from "../game/Engine";
 import { weaponById } from "../game/content/weapons";
 import { HeroPortrait, WeaponIcon } from "./Preview";
+import { Stage2Buttons } from "./Stage2Hud";
 import type { Insets } from "./useViewport";
 
 /* ------------------------------------------------------------------ */
@@ -330,18 +331,35 @@ export function TouchControls({ engine, layout, hud, hero, vw, vh, insets, hapti
         </>
       )}
 
-      {/* special ability */}
+      {/* special ability + Stage 2 Kawarimi / Overdrive buttons */}
       {layout.special.visible && (
         <div
           className="tc-el"
-          style={{ left: spR.cx - spR.size / 2, top: spR.cy - spR.size / 2, width: spR.size, height: spR.size, opacity: layout.special.opacity, borderRadius: "50%" }}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            engine?.pressSpecial();
-            if (ready) haptic(18);
-          }}
+          style={{ left: spR.cx - spR.size / 2, top: spR.cy - spR.size / 2, width: spR.size, height: spR.size, opacity: layout.special.opacity, overflow: "visible" }}
         >
-          <SpecialVisual size={spR.size} hero={hero} cd={cdFrac} ready={ready} />
+          <div
+            style={{ width: "100%", height: "100%", borderRadius: "50%" }}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              engine?.pressSpecial();
+              if (ready) haptic(18);
+            }}
+          >
+            <SpecialVisual size={spR.size} hero={hero} cd={cdFrac} ready={ready} />
+          </div>
+          <div onPointerDown={(e) => e.stopPropagation()}>
+            <Stage2Buttons
+              hud={hud?.s2}
+              onDash={() => {
+                engine?.s2.pressDash();
+                haptic(12);
+              }}
+              onOverdrive={() => {
+                engine?.s2.pressOverdrive();
+                haptic(20);
+              }}
+            />
+          </div>
         </div>
       )}
 
