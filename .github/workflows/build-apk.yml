@@ -1,0 +1,123 @@
+name: Build X Y Naruto APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Ensure Capacitor packages are installed
+        run: |
+          if ! node -e "const p=require('./package.json'); const d={...p.dependencies,...p.devDependencies}; process.exit(d['@capacitor/core'] && d['@capacitor/cli'] && d['@capacitor/android'] ? 0 : 1)"; then
+            npm install @capacitor/core @capacitor/cli @capacitor/android
+          fi
+
+      - name: Ensure Capacitor config exists
+        run: |
+          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ] && [ ! -f capacitor.config.js ]; then
+            printf '{\n  "appId": "com.xynaruto.game",\n  "appName": "X Y Naruto",\n  "webDir": "dist"\n}\n' > capacitor.config.json
+          fi
+
+      - name: Build web game
+        run: npm run build
+
+      - name: Add Android platform (if missing) & sync
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Apply custom app icon (if present)
+        run: |
+          ICON_FILE=""
+          for f in ./icon.png ./icon.PNG ./icon.jpg ./icon.JPG ./icon.jpeg ./icon.JPEG ./icon.webp ./icon.WEBP; do
+            if [ -f "$f" ]; then
+              ICON_FILE="$f"
+              break
+            fi
+          done
+          if [ -z "$ICON_FILE" ]; then
+            ICON_FILE=$(find . -maxdepth 3 -not -path '*/node_modules/*' -not -path '*/android/*' -not -path '*/dist/*' -not -path '*/.git/*' -type f \( -iname 'icon*.png' -o -iname 'icon*.jpg' -o -iname 'icon*.jpeg' -o -iname 'icon*.webp' \) | sort | head -n 1 || true)
+          fi
+          if [ -z "$ICON_FILE" ]; then
+            echo "No icon file found yet - keeping default icon for now."
+            exit 0
+          fi
+          echo "Using icon file: $ICON_FILE"
+          python3 -m venv /tmp/iconenv
+          /tmp/iconenv/bin/pip install --quiet pillow
+          ICON_PATH="$ICON_FILE" /tmp/iconenv/bin/python - <<'PYEOF'
+          import os
+          from PIL import Image, ImageDraw
+          p = os.environ["ICON_PATH"]
+          src = Image.open(p).convert("RGBA")
+          w, h = src.size
+          s = min(w, h)
+          src = src.crop(((w - s) // 2, (h - s) // 2, (w + s) // 2, (h + s) // 2))
+          px = src.getpixel((0, 0))
+          rgb = px[:3] if px[3] > 20 else (13, 11, 26)
+          hx = f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}"
+          res = "android/app/src/main/res"
+          for dpi, (ls, fs) in {"mdpi": (48, 108), "hdpi": (72, 162), "xhdpi": (96, 216), "xxhdpi": (144, 324), "xxxhdpi": (192, 432)}.items():
+              d = f"{res}/mipmap-{dpi}"
+              os.makedirs(d, exist_ok=True)
+              for old in ("ic_launcher.webp", "ic_launcher_round.webp", "ic_launcher_foreground.webp"):
+                  if os.path.exists(f"{d}/{old}"):
+                      os.remove(f"{d}/{old}")
+              sq = Image.alpha_composite(Image.new("RGBA", (ls, ls), (*rgb, 255)), src.resize((ls, ls), Image.Resampling.LANCZOS))
+              sq.convert("RGB").save(f"{d}/ic_launcher.png")
+              m = Image.new("L", (ls, ls), 0)
+              ImageDraw.Draw(m).ellipse((0, 0, ls - 1, ls - 1), fill=255)
+              rnd = Image.new("RGBA", (ls, ls), (0, 0, 0, 0))
+              rnd.paste(sq, (0, 0), m)
+              rnd.save(f"{d}/ic_launcher_round.png")
+              inn = int(fs * 0.70)
+              fi = src.resize((inn, inn), Image.Resampling.LANCZOS)
+              fg = Image.new("RGBA", (fs, fs), (0, 0, 0, 0))
+              fg.paste(fi, ((fs - inn) // 2, (fs - inn) // 2), fi)
+              fg.save(f"{d}/ic_launcher_foreground.png")
+          os.makedirs(f"{res}/values", exist_ok=True)
+          with open(f"{res}/values/custom_icon_bg.xml", "w") as f:
+              f.write(f'<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="custom_icon_bg">{hx}</color></resources>\n')
+          os.makedirs(f"{res}/mipmap-anydpi-v26", exist_ok=True)
+          ax = '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/custom_icon_bg"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>\n'
+          for x in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              with open(f"{res}/mipmap-anydpi-v26/{x}", "w") as f:
+                  f.write(ax)
+          print(f"SUCCESS: Applied icon from {p} ({w}x{h}, bg {hx})")
+          PYEOF
+
+      - name: Make gradlew executable
+        run: chmod +x android/gradlew
+
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: X-Y-Naruto-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
