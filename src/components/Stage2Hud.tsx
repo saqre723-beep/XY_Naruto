@@ -1,7 +1,7 @@
 /**
  * STAGE 2 — HUD pieces. All standalone, no Stage 1 imports.
  *   <PixelIcon/>        pixel icon for any Stage 2 key (j_* | sc:* | el:* | lb:* | it:* | orb:n)
- *   <ChakraBar/>        slim orange-gold bar — put it directly under the XP bar
+ *   <ChakraBar/>        slim orange-gold bar — delegates to Stage 3 ChakraBar3 (zero margin)
  *   <AutoCastToggle/>   ON/OFF pill (HUD)   ·   <AutoCastSetting/>  full row (Settings screen)
  *   <Stage2Buttons/>    Kawarimi + Overdrive round buttons — render INSIDE the Special button's positioned wrapper
  */
@@ -9,30 +9,15 @@ import { useMemo, type CSSProperties } from "react";
 import { jutsuIconURL } from "../game/jutsuSprites";
 import { toggleAutoCast, usePrefs } from "../game/stage2/storage2";
 import type { Stage2HudState } from "../game/stage2/model";
+import { ChakraBar3 } from "./HudCompact";
 
 export function PixelIcon({ k, lv = 8, size = 32, className = "", style }: { k: string; lv?: number; size?: number; className?: string; style?: CSSProperties }) {
   const url = useMemo(() => jutsuIconURL(k, lv), [k, lv]);
   return <img src={url} alt="" draggable={false} width={size} height={size} className={className} style={{ imageRendering: "pixelated", width: size, height: size, ...style }} />;
 }
 
-export function ChakraBar({ hud, className = "" }: { hud?: Stage2HudState; className?: string }) {
-  const pct = hud ? Math.max(0, Math.min(1, hud.chakra / hud.chakraMax)) * 100 : 0;
-  const active = !!hud && hud.od > 0, ready = !!hud && hud.odReady;
-  return (
-    <div className={`relative h-[5px] w-full overflow-hidden border border-[#0b0d14] bg-[#1a1208] ${className}`} role="progressbar" aria-label="Chakra" aria-valuenow={Math.round(pct)}>
-      <div
-        className={`h-full ${ready ? "animate-pulse" : ""}`}
-        style={{
-          width: `${pct}%`,
-          background: active ? "linear-gradient(90deg,#fff2a0,#ffd25a)" : "linear-gradient(90deg,#c8650f,#ffb13b 70%,#ffd25a)",
-          boxShadow: active || ready ? "0 0 6px #ffb13b" : "none",
-          transition: "width 120ms linear",
-        }}
-      />
-      {/* pixel tick marks */}
-      <div className="pointer-events-none absolute inset-0" style={{ background: "repeating-linear-gradient(90deg,transparent 0 5px,rgba(0,0,0,.35) 5px 6px)" }} />
-    </div>
-  );
+export function ChakraBar({ hud }: { hud?: Stage2HudState; className?: string }) {
+  return <ChakraBar3 hud={hud} />;
 }
 
 export function AutoCastToggle({ compact = false }: { compact?: boolean }) {
