@@ -2,7 +2,20 @@
   "appId": "com.xyshinobi.game",
   "appName": "X Y Shinobi",
   "webDir": "dist",
+  "bundledWebRuntime": false,{
+  "appId": "com.xyshinobi.game",
+  "appName": "X Y Shinobi",
+  "webDir": "dist",
   "bundledWebRuntime": false,
+  "server": { "androidScheme": "https" },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#050b09"
+  },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 0 }
+  }
+}
   "server": { "androidScheme": "https" },
   "android": { "allowMixedContent": false },
   "plugins": {
