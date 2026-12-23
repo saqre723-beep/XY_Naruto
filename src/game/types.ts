@@ -172,6 +172,7 @@ export interface HudState {
   rage: boolean;
   fps: number;
   s2?: import("./stage2/model").Stage2HudState;
+  s3?: import("./stage3/host3").Stage3HudState;
 }
 
 export interface UpgradeChoice {
