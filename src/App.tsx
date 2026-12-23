@@ -3,9 +3,10 @@ import { GameView } from "./components/GameView";
 import { HUD } from "./components/HUD";
 import { TouchControls } from "./components/TouchControls";
 import { LayoutEditor } from "./components/LayoutEditor";
-import { EndScreen, HeroesScreen, PauseScreen, RotateOverlay, SettingsScreen, StagesScreen, StartScreen } from "./components/Menus";
+import { EndScreen, HeroesScreen, PauseScreen, RotateOverlay, SettingsScreen, StartScreen } from "./components/Menus";
 import { ArsenalOverlay } from "./components/ArsenalOverlay";
 import { LevelUpCards } from "./components/LevelUpCards";
+import { Stage3Select } from "./components/Stage3Select";
 import { isPortraitNarrow, useSafeInsets, useViewport } from "./components/useViewport";
 import type { Engine, EngineEvents, EndInfo } from "./game/Engine";
 import { heroById } from "./game/content/characters";
@@ -190,7 +191,14 @@ export default function App() {
         />
       )}
       {screen === "heroes" && <HeroesScreen current={sel.hero} onSelect={selectHero} onBack={back} />}
-      {screen === "stages" && <StagesScreen current={sel.stage} onSelect={selectStage} onBack={back} />}
+      {screen === "stages" && (
+        <Stage3Select
+          onBack={back}
+          onSelect={(p) => {
+            selectStage(p.id);
+          }}
+        />
+      )}
       {screen === "arsenal" && <ArsenalOverlay onClose={back} />}
       {screen === "settings" && (
         <SettingsScreen
