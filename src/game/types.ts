@@ -171,6 +171,7 @@ export interface HudState {
   boss: { hp: number; max: number; name: string } | null;
   rage: boolean;
   fps: number;
+  s2?: import("./stage2/model").Stage2HudState;
 }
 
 export interface UpgradeChoice {
