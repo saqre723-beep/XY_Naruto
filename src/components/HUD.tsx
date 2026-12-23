@@ -1,6 +1,7 @@
 import type { HeroDef, HudState } from "../game/types";
 import { HeroPortrait } from "./Preview";
 import { fmtTime } from "./Menus";
+import { ChakraBar, AutoCastToggle } from "./Stage2Hud";
 
 interface Props {
   hud: HudState | null;
@@ -51,6 +52,7 @@ export function HUD({ hud, hero, muted, showFps, onPause, onMute, onSpecial }: P
           </div>
         </div>
         <div className="right">
+          <AutoCastToggle compact />
           <button className={`hud-btn wide${hud.spReady ? " ready" : ""}`} onClick={onSpecial} aria-label="Special ability" title="Special (Space / Q)">
             <span style={{ fontSize: 10 }}>{hud.spReady ? hero.special.name.toUpperCase() : `${cd}s`}</span>
           </button>
@@ -65,6 +67,7 @@ export function HUD({ hud, hero, muted, showFps, onPause, onMute, onSpecial }: P
           <div style={{ width: `${xpPct}%`, height: "100%", background: "#5be3c9" }} />
         </div>
       </div>
+      <ChakraBar hud={hud.s2} />
       {hud.boss && (
         <div style={{ display: "flex", justifyContent: "center", padding: "3px 0" }}>
           <div style={{ width: "min(360px, 60%)", fontSize: 10, textAlign: "center", textShadow: "1px 1px 0 #000", color: "#ff7a7a" }}>
