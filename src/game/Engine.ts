@@ -11,6 +11,8 @@ import { SpatialHash } from "./spatial";
 import { sfx } from "./audio";
 import { Stage2 } from "./stage2/Stage2";
 import { jsfx } from "./jutsuAudio";
+import { Stage3 } from "./stage3/Stage3";
+import { S3_LIMITS } from "./stage3/host3";
 import {
   buildFloor,
   crowSprite,
@@ -119,6 +121,7 @@ export class Engine {
   pendingLevels = 0;
   upStacks: Record<string, number> = {};
   s2: Stage2;
+  s3: Stage3;
   leaves: { x: number; y: number; vx: number; vy: number; c: string; ph: number }[] = [];
   frame = 0;
 
@@ -167,6 +170,7 @@ export class Engine {
     window.addEventListener("pointerup", this.onPointerUp);
     canvas.addEventListener("contextmenu", this.onCtx);
     this.s2 = new Stage2(this);
+    this.s3 = new Stage3(this);
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -175,6 +179,7 @@ export class Engine {
     this.alive = false;
     cancelAnimationFrame(this.raf);
     this.s2.destroy();
+    this.s3.destroy();
     window.removeEventListener("resize", this.onResize);
     window.visualViewport?.removeEventListener("resize", this.onResize);
     window.removeEventListener("orientationchange", this.onResize);
@@ -381,6 +386,7 @@ export class Engine {
     this.acc = 0;
     this.last = performance.now();
     this.s2.reset();
+    this.s3.reset(this.stage.id);
     sfx.wave();
   }
 
@@ -420,6 +426,7 @@ export class Engine {
     this.mode = "over";
     if (victory) this.score += 1500;
     this.score += Math.floor(this.time);
+    this.s3.onEnd(victory);
     if (victory) sfx.victory();
     else sfx.gameover();
     this.ev.onEnd({ victory, score: this.score, wave: this.wave, time: this.time, kills: this.kills, level: this.p.level });
@@ -480,8 +487,10 @@ export class Engine {
   }
 
   burst(x: number, y: number, n: number, colors: string[], speed: number, life: number, size: number, grav = 0): void {
+    n = this.s3.burstCount(n, this.parts.length);
+    if (n <= 0) return;
     for (let i = 0; i < n; i++) {
-      if (this.parts.length > 650) return;
+      if (this.parts.length > S3_LIMITS.parts) return;
       const a = Math.random() * TAU;
       const s = speed * (0.3 + Math.random() * 0.7);
       this.parts.push({
@@ -501,7 +510,10 @@ export class Engine {
   }
 
   addText(x: number, y: number, str: string, color: string, scale = 1): void {
-    if (this.texts.length > 46) this.texts.shift();
+    const dx = this.s3.textGate(x, y, str, color, scale);
+    if (dx === null) return;
+    x += dx;
+    if (this.texts.length >= S3_LIMITS.texts) this.texts.shift();
     this.texts.push({ x, y, vy: -22, t: 0, life: 0.85, str, color, scale });
   }
 
@@ -516,6 +528,8 @@ export class Engine {
 
   damageEnemy(e: Enemy, base: number, o: DmgOpts = {}): number {
     if (e.dead) return 0;
+    base = this.s3.guard(e, base, o);
+    if (base <= 0) return 0;
     const p = this.p;
     let d = base * this.dmgMultNow();
     if ((e.elite || e.boss) && p.eliteDmg) d *= 1 + p.eliteDmg;
@@ -625,7 +639,7 @@ export class Engine {
       level: p.level,
       xp: p.xp,
       xpNext: p.xpNext,
-      wave: Math.min(this.wave, this.stage.bossWave),
+      wave: this.s3.active ? this.s3.wave : Math.min(this.wave, this.stage.bossWave),
       waveMax: this.stage.bossWave,
       score: this.score,
       time: this.time,
@@ -639,6 +653,7 @@ export class Engine {
       rage: this.isRage(),
       fps: this.fps,
       s2: this.s2.hud(),
+      s3: this.s3.hud(),
     };
   }
 
@@ -659,6 +674,7 @@ export class Engine {
     this.updateProjs(dt);
     this.updateEProjs(dt);
     this.s2.update(dt);
+    this.s3.update(dt);
     this.updateFxList(dt);
     this.updateItems(dt);
     this.updateParts(dt);
@@ -695,6 +711,7 @@ export class Engine {
   /* spawn director                                                    */
   /* ---------------------------------------------------------------- */
   private director(dt: number): void {
+    if (this.s3.active) return;
     const st = this.stage;
     const nw = Math.floor(this.time / st.waveSeconds) + 1;
     if (nw > this.wave) {
@@ -713,7 +730,7 @@ export class Engine {
       const w = this.wave;
       const rate = (0.9 + w * 0.3) * (this.bossSpawned ? 0.6 : 1);
       this.spawnT += 1 / rate;
-      if (this.enemies.length < this.maxEnemies) {
+      if (this.enemies.length < this.s3.enemyCap(this.wave)) {
         const table = st.spawn(w);
         const total = table.reduce((t, x) => t + x.w, 0);
         let r = Math.random() * total;
@@ -747,7 +764,8 @@ export class Engine {
       const y = Math.max(b.y0 - 8, Math.min(b.y1 + 8, p.y + Math.sin(a) * R));
       if (Math.hypot(x - p.x, y - p.y) > 150) return { x, y };
     }
-    return { x: b.x0 + Math.random() * (b.x1 - b.x0), y: b.y0 + Math.random() * (b.y1 - b.y0) };
+    const q = this.s3.safeSpawn();
+    return { x: q.x, y: q.y };
   }
 
   spawnEnemy(kind: string, elite = false, x?: number, y?: number): Enemy {
@@ -814,6 +832,7 @@ export class Engine {
   killEnemy(e: Enemy): void {
     if (e.dead) return;
     e.dead = true;
+    this.s3.onKill(e);
     this.kills++;
     this.score += e.score;
     sfx.kill();
@@ -821,9 +840,11 @@ export class Engine {
     this.burst(e.x, e.y, e.boss ? 40 : 10, cols, 90, 0.5, 2);
     if (e.elite || e.boss || Math.random() < 0.025) this.pickups.push({ x: e.x, y: e.y, t: 0, pull: false });
     if (e.boss) {
-      this.winT = 1.6;
+      if (this.s3.onBossWin()) {
+        this.winT = 1.6;
+        this.banner = { text: "VICTORY!", t: 2, color: "#7dffb0" };
+      }
       this.shake(10);
-      this.banner = { text: "VICTORY!", t: 2, color: "#7dffb0" };
       for (const o of this.enemies) if (!o.dead && o !== e) this.killEnemy(o);
       this.eProjs.length = 0;
     }
@@ -1133,6 +1154,7 @@ export class Engine {
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (e.dead) continue;
+      if (this.s3.owns(e)) continue;
       e.t += dt;
       e.hurtT -= dt;
       if (e.flash > 0) e.flash -= dt;
@@ -1259,8 +1281,8 @@ export class Engine {
       else if (vx < -0.1) e.face = -1;
       else if (dx !== 0) e.face = dx > 0 ? 1 : -1;
 
-      // soft separation (every other frame per enemy)
-      if (((e.id + this.frame) & 1) === 0 && !e.boss) {
+      // soft separation (every frame for legacy enemies)
+      if (!e.boss) {
         this.hash.near(e.x, e.y, e.r * 2 + 2, this.tmp);
         for (let k = 0; k < this.tmp.length; k++) {
           const o = this.tmp[k];
@@ -1508,16 +1530,19 @@ export class Engine {
     ctx.setTransform(S, 0, 0, S, -camX * S, -camY * S);
 
     // floor
-    const fc = this.floor.canvas;
-    const fx0 = Math.max(0, camX);
-    const fy0 = Math.max(0, camY);
-    const fw = Math.min(fc.width - fx0, vw + Math.min(0, camX));
-    const fh = Math.min(fc.height - fy0, vh + Math.min(0, camY));
-    if (fw > 0 && fh > 0) ctx.drawImage(fc, fx0, fy0, fw, fh, fx0, fy0, fw, fh);
+    if (!this.s3.drawFloor(ctx)) {
+      const fc = this.floor.canvas;
+      const fx0 = Math.max(0, camX);
+      const fy0 = Math.max(0, camY);
+      const fw = Math.min(fc.width - fx0, vw + Math.min(0, camX));
+      const fh = Math.min(fc.height - fy0, vh + Math.min(0, camY));
+      if (fw > 0 && fh > 0) ctx.drawImage(fc, fx0, fy0, fw, fh, fx0, fy0, fw, fh);
+    }
 
     // ground fx
     for (const f of this.fx) drawFx(this, ctx, f, "ground");
     this.s2.drawGround(ctx);
+    this.s3.drawGround(ctx);
 
     // gems & pickups
     for (const g of this.gems) {
@@ -1553,6 +1578,7 @@ export class Engine {
     // top fx
     for (const f of this.fx) drawFx(this, ctx, f, "top");
     this.s2.drawTop(ctx);
+    this.s3.drawTop(ctx);
     drawPlayerFx(this, ctx, "front");
 
     // particles
@@ -1587,6 +1613,7 @@ export class Engine {
     ctx.drawImage(vignetteCanvas(), 0, 0, vw, vh);
     drawScreenFx(this, ctx, vw, vh);
     this.s2.drawScreen(ctx, vw, vh);
+    this.s3.drawScreen(ctx, vw, vh);
     if (this.hurtFlash > 0) {
       ctx.globalAlpha = Math.min(0.5, this.hurtFlash * 1.8);
       ctx.fillStyle = "#ff1a2a";
@@ -1643,6 +1670,7 @@ export class Engine {
   }
 
   private drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy): void {
+    if (this.s3.drawEnemy(ctx, e)) return;
     const kind = e.kind as EnemyKind;
     const fr = e.freeze > 0 || e.stun > 0 ? 0 : Math.floor(e.anim * (kind === "snake" ? 8 : 6)) % 2;
     let s = enemySprite(kind, fr, e.face);
