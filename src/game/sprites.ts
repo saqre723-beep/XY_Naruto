@@ -2,7 +2,7 @@
 // colour cells), outlined with a 1px dark border and cached on an offscreen canvas.
 // Nothing here uses smoothing/AA: all drawing is integer-aligned.
 import type { HeroLook, StageDef } from "./types";
-
+if (key.startsWith("j_")) return jutsuIconURL(key, 8);
 type Col = string | null;
 
 /* ------------------------------------------------------------------ */
@@ -834,6 +834,7 @@ export function projSprite(key: string, ang: number): Spr {
 }
 
 export function weaponIconURL(key: string): string {
+  if (key.startsWith("j_")) return jutsuIconURL(key, 8);
   const k = `icon|${key}`;
   let u = portraitCache.get(k);
   if (!u) {
