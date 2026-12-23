@@ -1,5 +1,6 @@
 // Stage 1 is fully playable. Stages 2–6 are placeholder definitions (Stage 2–4 plug in here).
 import type { StageDef } from "../types";
+import { applyStages3 } from "../stage3/stages6";
 
 const placeholderSpawn = () => [
   { kind: "snake", w: 40 },
@@ -103,5 +104,7 @@ export const STAGES: StageDef[] = [
     "#20060e"
   ),
 ];
+
+applyStages3(STAGES);
 
 export const stageById = (id: string): StageDef => STAGES.find((s) => s.id === id) ?? STAGES[0];
