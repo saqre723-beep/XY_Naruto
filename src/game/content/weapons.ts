@@ -1,5 +1,6 @@
 // Starter jutsu / weapons. Stage 2 expands this list to 20 (see PLANNED_WEAPONS).
 import type { WeaponDef } from "../types";
+import { WEAPONS20 } from "./weapons20";
 
 export const MAX_WEAPON_LEVEL = 8;
 export const MAX_WEAPON_SLOTS = 3;
@@ -209,3 +210,5 @@ export const weaponCd = (d: WeaponDef, lvl: number) => d.cd * Math.pow(0.95, lvl
 export function registerWeapons(extra: WeaponDef[]): void {
   for (const w of extra) if (!WEAPONS.some((x) => x.id === w.id)) WEAPONS.push(w);
 }
+
+registerWeapons(WEAPONS20);
