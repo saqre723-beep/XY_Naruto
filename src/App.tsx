@@ -3,7 +3,9 @@ import { GameView } from "./components/GameView";
 import { HUD } from "./components/HUD";
 import { TouchControls } from "./components/TouchControls";
 import { LayoutEditor } from "./components/LayoutEditor";
-import { ArsenalScreen, EndScreen, HeroesScreen, LevelUpScreen, PauseScreen, RotateOverlay, SettingsScreen, StagesScreen, StartScreen } from "./components/Menus";
+import { EndScreen, HeroesScreen, PauseScreen, RotateOverlay, SettingsScreen, StagesScreen, StartScreen } from "./components/Menus";
+import { ArsenalOverlay } from "./components/ArsenalOverlay";
+import { LevelUpCards } from "./components/LevelUpCards";
 import { isPortraitNarrow, useSafeInsets, useViewport } from "./components/useViewport";
 import type { Engine, EngineEvents, EndInfo } from "./game/Engine";
 import { heroById } from "./game/content/characters";
@@ -189,7 +191,7 @@ export default function App() {
       )}
       {screen === "heroes" && <HeroesScreen current={sel.hero} onSelect={selectHero} onBack={back} />}
       {screen === "stages" && <StagesScreen current={sel.stage} onSelect={selectStage} onBack={back} />}
-      {screen === "arsenal" && <ArsenalScreen onBack={back} />}
+      {screen === "arsenal" && <ArsenalOverlay onClose={back} />}
       {screen === "settings" && (
         <SettingsScreen
           settings={settings}
@@ -229,14 +231,26 @@ export default function App() {
           onEditControls={() => nav("editor")}
         />
       )}
-      {screen === "levelup" && (
-        <LevelUpScreen
-          level={hud?.level ?? 1}
+      {screen === "levelup" && engine && (
+        <LevelUpCards
           choices={choices}
+          level={hud?.level ?? 1}
+          rerolls={engine.s2.rerolls}
+          skips={engine.s2.skips}
           onPick={(id) => {
             const eng = latest.current.engine;
             if (!eng) return;
             eng.chooseUpgrade(id);
+            if (eng.mode === "playing") setScreen("playing");
+          }}
+          onReroll={() => {
+            const c = latest.current.engine?.s2.reroll();
+            if (c) setChoices(c);
+          }}
+          onSkip={() => {
+            const eng = latest.current.engine;
+            if (!eng) return;
+            eng.chooseUpgrade("s2:skip");
             if (eng.mode === "playing") setScreen("playing");
           }}
         />
