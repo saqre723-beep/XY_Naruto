@@ -61,10 +61,10 @@ export interface S2Host {
 /** Impulse scale for e.kx/e.ky (assumed px/s, decaying in Engine.updateEnemies). */
 export const KNOCK_K = 3.2;
 
-/** Deal Stage 2 damage. ASSUMPTION: damageEnemy() does NOT apply p.dmgMult — drop `* g.dmgMultNow()` if it does. */
+/** Deal Stage 2 damage. Engine.damageEnemy() already applies p.dmgMult / dmgMultNow(). */
 export function dealDamage(g: S2Host, e: S2Enemy, dmg: number) {
   if (e.dead || dmg <= 0) return;
-  (g.damageEnemy as (e: S2Enemy, b: number) => void).call(g, e, dmg * g.dmgMultNow());
+  (g.damageEnemy as (e: S2Enemy, b: number) => void).call(g, e, dmg);
 }
 
 export function knockEnemy(e: S2Enemy, ang: number, force: number) {
