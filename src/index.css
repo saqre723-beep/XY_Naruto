@@ -36,13 +36,9 @@ body,
   max-height: 100vh;
   max-height: 100dvh;
   margin: 0;
+  padding: 0;
   overflow: hidden;
   overscroll-behavior: none;
-}
-
-#root {
-  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
-    env(safe-area-inset-left, 0px);
 }
 
 body {
@@ -473,3 +469,11 @@ input[type="range"] {
     opacity: 1;
   }
 }
+
+/* ===== STAGE 3: fullscreen shell + legacy HUD gap fix ===== */
+html, body, #root { height: 100%; margin: 0; padding: 0; overflow: hidden; overscroll-behavior: none; background: #050b09; }
+canvas { display: block; }
+/* only needed if some screen still uses the OLD hud markup: no top inset, no gaps, 34px max */
+.hud-wrap { top: 0 !important; padding: 0 env(safe-area-inset-right, 0) 0 env(safe-area-inset-left, 0) !important; gap: 0 !important; margin: 0 !important; }
+.hud-wrap .hud { height: 34px !important; min-height: 0 !important; margin: 0 !important; }
+.hud-wrap > :not(.hud) { margin: 0 !important; height: 3px !important; min-height: 0 !important; }
