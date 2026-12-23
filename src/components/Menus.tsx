@@ -2,6 +2,7 @@ import { useState } from "react";
 import { MenuShell } from "./MenuShell";
 import { HeroAnim, HeroPortrait, StatBar, WeaponIcon } from "./Preview";
 import { AutoCastSetting } from "./Stage2Hud";
+import { RecordsStrip } from "./Stage3Select";
 import { HEROES, heroById } from "../game/content/characters";
 import { STAGES, stageById } from "../game/content/stages";
 import { PLANNED_WEAPONS, WEAPONS, weaponById } from "../game/content/weapons";
@@ -68,7 +69,7 @@ export function StartScreen({ heroId, stageId, scores, muted, onMute, go, onPlay
               {stage.nameAr}
             </div>
             <div style={{ fontSize: 11, marginTop: 8 }}>
-              BEST: <span style={{ color: "#ffd23a" }}>{best ? best.score.toLocaleString() : "—"}</span>
+              BEST: <span style={{ color: "#ffd23a" }}>{best ? best.score.toLocaleString("en-US") : "—"}</span>
             </div>
           </div>
         </div>
@@ -423,10 +424,10 @@ export function PauseScreen({ hud, heroId, stageId, onResume, onRestart, onQuit,
             {hud && (
               <>
                 <div>
-                  WAVE {hud.wave}/{hud.waveMax} · {fmtTime(hud.time)}
+                  {hud.waveMax >= 9999 ? `WAVE ${hud.wave}` : `WAVE ${hud.wave}/${hud.waveMax}`} · {fmtTime(hud.time)}
                 </div>
                 <div>
-                  SCORE {hud.score.toLocaleString()} · KILLS {hud.kills}
+                  SCORE {hud.score.toLocaleString("en-US")} · KILLS {hud.kills}
                 </div>
                 <div>
                   LV {hud.level} · HP {hud.hp}/{hud.maxHp}
@@ -480,13 +481,13 @@ export function EndScreen({ result, scores, onAgain, onMenu }: { result: RunResu
           <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 6 }}>
             <HeroAnim hero={hero} scale={4} />
             <div>
-              <div style={{ color: result.victory ? "#7dffb0" : "#ff7a7a", fontSize: 16 }}>{result.victory ? "BRAKK IS DOWN!" : "YOU FELL IN BATTLE"}</div>
+              <div style={{ color: result.victory ? "#7dffb0" : "#ff7a7a", fontSize: 16 }}>{result.victory ? "STAGE CLEARED!" : "YOU FELL IN BATTLE"}</div>
               {result.newBest && <span className="tag" style={{ background: "#e8892b", color: "#1b0d00" }}>NEW BEST!</span>}
             </div>
           </div>
           <div className="statrow">
             <span>SCORE</span>
-            <span style={{ color: "#ffd23a" }}>{result.score.toLocaleString()}</span>
+            <span style={{ color: "#ffd23a" }}>{result.score.toLocaleString("en-US")}</span>
           </div>
           <div className="statrow">
             <span>WAVE</span>
@@ -504,6 +505,9 @@ export function EndScreen({ result, scores, onAgain, onMenu }: { result: RunResu
             <span>LEVEL</span>
             <span>{result.level}</span>
           </div>
+          <div style={{ marginTop: 8 }}>
+            <RecordsStrip stageId={result.stageId} />
+          </div>
         </div>
         <div className="panel" style={{ flex: "1 1 200px", maxWidth: 300 }}>
           <div style={{ color: "#5be3c9", fontSize: 12, marginBottom: 4 }}>TOP SCORES</div>
@@ -512,7 +516,7 @@ export function EndScreen({ result, scores, onAgain, onMenu }: { result: RunResu
               <span>
                 {i + 1}. {heroById(s.heroId).name.toUpperCase()} {s.victory ? "★" : ""}
               </span>
-              <span>{s.score.toLocaleString()}</span>
+              <span>{s.score.toLocaleString("en-US")}</span>
             </div>
           ))}
           {!scores.length && <div className="dim">—</div>}
