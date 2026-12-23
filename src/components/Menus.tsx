@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { MenuShell } from "./MenuShell";
 import { HeroAnim, HeroPortrait, StatBar, WeaponIcon } from "./Preview";
+import { AutoCastSetting } from "./Stage2Hud";
 import { HEROES, heroById } from "../game/content/characters";
 import { STAGES, stageById } from "../game/content/stages";
 import { PLANNED_WEAPONS, WEAPONS, weaponById } from "../game/content/weapons";
@@ -93,7 +94,8 @@ export function StartScreen({ heroId, stageId, scores, muted, onMute, go, onPlay
             <div style={{ color: "#5be3c9", marginBottom: 2 }}>CONTROLS</div>
             <div>WASD / ARROWS — MOVE</div>
             <div>MOUSE — AIM &amp; SHOOT · F — AUTO-FIRE</div>
-            <div>SPACE / Q — SPECIAL · E — SWITCH JUTSU</div>
+            <div>SPACE / Q — SPECIAL · TAB — SWITCH JUTSU</div>
+            <div>SHIFT — KAWARIMI · E — OVERDRIVE</div>
             <div>P / ESC — PAUSE</div>
             <div className="dim" style={{ marginTop: 3 }}>
               TOUCH: LEFT STICK MOVES · RIGHT STICK AIMS &amp; SHOOTS
@@ -352,6 +354,7 @@ export function SettingsScreen({ settings, onChange, onBack, onEditControls, onR
           </span>
           <input className="tog" type="checkbox" checked={settings.forceTouch} onChange={(e) => set("forceTouch", e.target.checked)} />
         </div>
+        <AutoCastSetting />
         <div className="row-set">
           <span>
             TOUCH CONTROLS <span className="dim">(layout · auto-fire · haptics)</span>
