@@ -49,6 +49,157 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Configure Android immersive fullscreen & landscape
+        run: |
+          python3 - <<'PYEOF'
+          import os
+          import re
+          import xml.etree.ElementTree as ET
+
+          # 1. MainActivity.java -> immersive sticky fullscreen + shortEdges cutout
+          main_java = None
+          for root, _, files in os.walk("android/app/src/main/java"):
+              if "MainActivity.java" in files:
+                  main_java = os.path.join(root, "MainActivity.java")
+                  break
+          if not main_java:
+              raise SystemExit("MainActivity.java not found under android/app/src/main/java")
+
+          with open(main_java, "r", encoding="utf-8") as f:
+              old_java = f.read()
+          m = re.search(r"^\s*package\s+([^;]+);", old_java, re.MULTILINE)
+          if not m:
+              raise SystemExit(f"Could not find package declaration in {main_java}")
+          pkg = m.group(1).strip()
+
+          new_java = f"""package {pkg};
+
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {{
+            @Override
+            public void onCreate(Bundle savedInstanceState) {{
+              super.onCreate(savedInstanceState);
+              WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {{
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                getWindow().setAttributes(lp);
+              }}
+              hideSystemBars();
+            }}
+
+            @Override
+            public void onResume() {{
+              super.onResume();
+              hideSystemBars();
+            }}
+
+            @Override
+            public void onWindowFocusChanged(boolean hasFocus) {{
+              super.onWindowFocusChanged(hasFocus);
+              if (hasFocus) {{
+                hideSystemBars();
+              }}
+            }}
+
+            private void hideSystemBars() {{
+              WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+              if (c == null) return;
+              c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+              c.hide(WindowInsetsCompat.Type.systemBars());
+            }}
+          }}
+          """
+          with open(main_java, "w", encoding="utf-8") as f:
+              f.write(new_java)
+          print(f"Updated {main_java} (package {pkg})")
+
+          # 2. values/styles.xml + values-v28/styles.xml
+          res_dir = "android/app/src/main/res"
+          styles_path = os.path.join(res_dir, "values", "styles.xml")
+          if os.path.exists(styles_path):
+              tree = ET.parse(styles_path)
+              r = tree.getroot()
+              target = None
+              for st in r.findall("style"):
+                  if st.get("name") == "AppTheme.NoActionBar":
+                      target = st
+                      break
+              if target is None:
+                  target = ET.SubElement(r, "style", {"name": "AppTheme.NoActionBar", "parent": "Theme.AppCompat.DayNight.NoActionBar"})
+              parent = target.get("parent") or "Theme.AppCompat.DayNight.NoActionBar"
+              items = {
+                  "windowActionBar": "false",
+                  "windowNoTitle": "true",
+                  "android:windowFullscreen": "true",
+                  "android:windowDrawsSystemBarBackgrounds": "true",
+                  "android:statusBarColor": "@android:color/transparent",
+                  "android:navigationBarColor": "@android:color/transparent",
+                  "android:windowBackground": "#050b09",
+              }
+              for k, v in items.items():
+                  el = None
+                  for it in target.findall("item"):
+                      if it.get("name") == k:
+                          el = it
+                          break
+                  if el is None:
+                      el = ET.SubElement(target, "item", {"name": k})
+                  el.text = v
+              ET.indent(tree, space="    ")
+              tree.write(styles_path, encoding="utf-8", xml_declaration=True)
+              print(f"Updated {styles_path}")
+
+              v28_dir = os.path.join(res_dir, "values-v28")
+              os.makedirs(v28_dir, exist_ok=True)
+              v28_path = os.path.join(v28_dir, "styles.xml")
+              v28_root = ET.Element("resources")
+              v28_style = ET.SubElement(v28_root, "style", {"name": "AppTheme.NoActionBar", "parent": parent})
+              for it in target.findall("item"):
+                  if it.get("name") == "android:windowLayoutInDisplayCutoutMode":
+                      continue
+                  c = ET.SubElement(v28_style, "item", {"name": it.get("name")})
+                  c.text = it.text
+              cut = ET.SubElement(v28_style, "item", {"name": "android:windowLayoutInDisplayCutoutMode"})
+              cut.text = "shortEdges"
+              v28_tree = ET.ElementTree(v28_root)
+              ET.indent(v28_tree, space="    ")
+              v28_tree.write(v28_path, encoding="utf-8", xml_declaration=True)
+              print(f"Created {v28_path}")
+
+          # 3. AndroidManifest.xml -> sensorLandscape + configChanges
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(manifest_path):
+              ANDROID = "http://schemas.android.com/apk/res/android"
+              ET.register_namespace("android", ANDROID)
+              ET.register_namespace("tools", "http://schemas.android.com/tools")
+              mtree = ET.parse(manifest_path)
+              mroot = mtree.getroot()
+              app = mroot.find("application")
+              if app is not None:
+                  req_cfg = ["orientation", "screenSize", "keyboardHidden", "smallestScreenSize", "screenLayout", "uiMode"]
+                  for act in app.findall("activity"):
+                      aname = act.get(f"{{{ANDROID}}}name", "")
+                      if aname.endswith("MainActivity"):
+                          act.set(f"{{{ANDROID}}}screenOrientation", "sensorLandscape")
+                          cur = act.get(f"{{{ANDROID}}}configChanges", "")
+                          parts = [p.strip() for p in cur.split("|") if p.strip()]
+                          for c in req_cfg:
+                              if c not in parts:
+                                  parts.append(c)
+                          act.set(f"{{{ANDROID}}}configChanges", "|".join(parts))
+                          print(f"Updated activity {aname} in {manifest_path}")
+              ET.indent(mtree, space="    ")
+              mtree.write(manifest_path, encoding="utf-8", xml_declaration=True)
+          PYEOF
+
       - name: Apply custom app icon (if present)
         run: |
           ICON_FILE=""
