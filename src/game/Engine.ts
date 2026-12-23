@@ -9,6 +9,8 @@ import { weaponById, weaponCd, weaponCount, weaponDmg } from "./content/weapons"
 import type { DmgOpts, Enemy, EProj, FloatText, Fx, Gem, Particle, Pickup, Player, Proj, WeaponInst } from "./entities";
 import { SpatialHash } from "./spatial";
 import { sfx } from "./audio";
+import { Stage2 } from "./stage2/Stage2";
+import { jsfx } from "./jutsuAudio";
 import {
   buildFloor,
   crowSprite,
@@ -116,6 +118,7 @@ export class Engine {
   banner: { text: string; t: number; color: string } | null = null;
   pendingLevels = 0;
   upStacks: Record<string, number> = {};
+  s2: Stage2;
   leaves: { x: number; y: number; vx: number; vy: number; c: string; ph: number }[] = [];
   frame = 0;
 
@@ -163,6 +166,7 @@ export class Engine {
     canvas.addEventListener("pointerdown", this.onPointerDown);
     window.addEventListener("pointerup", this.onPointerUp);
     canvas.addEventListener("contextmenu", this.onCtx);
+    this.s2 = new Stage2(this);
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -170,6 +174,7 @@ export class Engine {
   destroy(): void {
     this.alive = false;
     cancelAnimationFrame(this.raf);
+    this.s2.destroy();
     window.removeEventListener("resize", this.onResize);
     window.visualViewport?.removeEventListener("resize", this.onResize);
     window.removeEventListener("orientationchange", this.onResize);
@@ -218,7 +223,7 @@ export class Engine {
     if (e.repeat) return;
     this.input.keys.add(c);
     if (c === "Space" || c === "KeyQ") this.input.specialQ = true;
-    else if (c === "KeyE" || c === "Tab") this.input.switchQ = 1;
+    else if (c === "Tab") this.input.switchQ = 1;
     else if (c === "Digit1") this.selectWeapon(0);
     else if (c === "Digit2") this.selectWeapon(1);
     else if (c === "Digit3") this.selectWeapon(2);
@@ -261,6 +266,7 @@ export class Engine {
     this.input.aimx = x;
     this.input.aimy = y;
     this.input.aimActive = active;
+    this.s2.setAim(x, y, active);
   }
   pressSpecial(): void {
     this.input.specialQ = true;
@@ -271,6 +277,7 @@ export class Engine {
   setSettings(s: Settings): void {
     this.settings = s;
     sfx.configure(s.volume, s.muted);
+    jsfx.configure(s.volume, s.muted);
   }
 
   /* ---------------------------------------------------------------- */
@@ -373,6 +380,7 @@ export class Engine {
     this.mode = "playing";
     this.acc = 0;
     this.last = performance.now();
+    this.s2.reset();
     sfx.wave();
   }
 
@@ -391,15 +399,15 @@ export class Engine {
   }
 
   xpFor(level: number): number {
-    return Math.floor(6 + level * 5 + level * level * 0.7);
+    return this.s2.xpFor(level);
   }
 
   chooseUpgrade(id: string): void {
     if (this.mode !== "levelup") return;
-    applyUpgrade(this, id);
+    if (!this.s2.applyCard(id)) applyUpgrade(this, id);
     this.pendingLevels = Math.max(0, this.pendingLevels - 1);
     if (this.pendingLevels > 0) {
-      this.ev.onLevelUp(rollUpgrades(this));
+      this.ev.onLevelUp(this.s2.rollCards(rollUpgrades(this)));
     } else {
       this.mode = "playing";
       this.acc = 0;
@@ -428,11 +436,11 @@ export class Engine {
   }
   fireMultNow(melee: boolean): number {
     const p = this.p;
-    return p.fireMult * (this.isRage() ? 1.2 : 1) * (p.gate > 0 ? 1.65 : 1) * (melee ? 1 + p.meleeSpeed : 1);
+    return p.fireMult * (this.isRage() ? 1.2 : 1) * (p.gate > 0 ? 1.65 : 1) * (melee ? 1 + p.meleeSpeed : 1) * this.s2.fireMult();
   }
   speedNow(): number {
     const p = this.p;
-    return p.baseSpeed * p.speedMult * (p.gate > 0 ? 1.35 : 1);
+    return p.baseSpeed * p.speedMult * (p.gate > 0 ? 1.35 : 1) * this.s2.speedMult();
   }
 
   inCircle(x: number, y: number, r: number): Enemy[] {
@@ -624,12 +632,13 @@ export class Engine {
       kills: this.kills,
       spCd: p.spMax > 0 ? Math.max(0, p.spCd) / p.spMax : 0,
       spReady: p.spCd <= 0,
-      weaponName: w.def.name,
+      weaponName: this.s2.weaponLabel(w),
       weaponIdx: p.wIdx,
       weaponCount: p.weapons.length,
       boss: b ? { hp: b.hp, max: b.maxHp, name: this.stage.boss.name } : null,
       rage: this.isRage(),
       fps: this.fps,
+      s2: this.s2.hud(),
     };
   }
 
@@ -649,6 +658,7 @@ export class Engine {
     this.updateEnemies(dt);
     this.updateProjs(dt);
     this.updateEProjs(dt);
+    this.s2.update(dt);
     this.updateFxList(dt);
     this.updateItems(dt);
     this.updateParts(dt);
@@ -660,7 +670,7 @@ export class Engine {
     }
     if (this.pendingLevels > 0 && this.mode === "playing") {
       this.mode = "levelup";
-      this.ev.onLevelUp(rollUpgrades(this));
+      this.ev.onLevelUp(this.s2.rollCards(rollUpgrades(this)));
     }
   }
 
@@ -809,12 +819,6 @@ export class Engine {
     sfx.kill();
     const cols = e.kind === "snake" ? ["#3f9a4a", "#2f7a3a", "#d8d070"] : e.kind === "bandit" ? ["#8a5a30", "#c8a874", "#c0302a"] : e.kind === "boss" ? ["#8a8f9c", "#ffb62e", "#ff2a2a"] : ["#3d3560", "#a8304e", "#ffe14a"];
     this.burst(e.x, e.y, e.boss ? 40 : 10, cols, 90, 0.5, 2);
-    const n = e.elite ? 4 : e.boss ? 12 : 1;
-    for (let i = 0; i < n; i++) {
-      const v = Math.max(1, Math.round(e.xp / n));
-      if (this.gems.length >= 320) this.gainXp(v);
-      else this.gems.push({ x: e.x + (n > 1 ? rnd(-10, 10) : 0), y: e.y + (n > 1 ? rnd(-10, 10) : 0), v, tier: e.gemTier, t: Math.random() * 6, pull: false, vx: 0, vy: 0 });
-    }
     if (e.elite || e.boss || Math.random() < 0.025) this.pickups.push({ x: e.x, y: e.y, t: 0, pull: false });
     if (e.boss) {
       this.winT = 1.6;
@@ -823,6 +827,7 @@ export class Engine {
       for (const o of this.enemies) if (!o.dead && o !== e) this.killEnemy(o);
       this.eProjs.length = 0;
     }
+    this.s2.onKill(e);
   }
 
   gainXp(v: number): void {
@@ -859,7 +864,10 @@ export class Engine {
     p.aimT = Math.max(0, p.aimT - dt);
     p.spCd = Math.max(0, p.spCd - dt);
     p.orbitA += dt * 3.2;
-    for (const w of p.weapons) w.cd -= dt;
+    for (const w of p.weapons) {
+      if (this.s2.handles(w)) continue;
+      w.cd -= dt;
+    }
     if (p.regen > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * p.regen * dt);
 
     if (inp.switchQ) {
@@ -957,7 +965,7 @@ export class Engine {
 
     if (!locked && firing) {
       const w = p.weapons[p.wIdx];
-      if (w.cd <= 0) {
+      if (!this.s2.handles(w) && w.cd <= 0) {
         this.fireWeapon(w, p.aim);
         w.cd = weaponCd(w.def, w.level) / this.fireMultNow(w.def.kind === "melee");
       }
@@ -1509,6 +1517,7 @@ export class Engine {
 
     // ground fx
     for (const f of this.fx) drawFx(this, ctx, f, "ground");
+    this.s2.drawGround(ctx);
 
     // gems & pickups
     for (const g of this.gems) {
@@ -1543,6 +1552,7 @@ export class Engine {
 
     // top fx
     for (const f of this.fx) drawFx(this, ctx, f, "top");
+    this.s2.drawTop(ctx);
     drawPlayerFx(this, ctx, "front");
 
     // particles
@@ -1576,6 +1586,7 @@ export class Engine {
     ctx.globalAlpha = 1;
     ctx.drawImage(vignetteCanvas(), 0, 0, vw, vh);
     drawScreenFx(this, ctx, vw, vh);
+    this.s2.drawScreen(ctx, vw, vh);
     if (this.hurtFlash > 0) {
       ctx.globalAlpha = Math.min(0.5, this.hurtFlash * 1.8);
       ctx.fillStyle = "#ff1a2a";
@@ -1704,4 +1715,3 @@ export class Engine {
     drawSpr(ctx, projSprite(pr.sprite, ang), pr.x, pr.y);
   }
 }
-
